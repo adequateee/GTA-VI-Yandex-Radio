@@ -29,17 +29,25 @@ impl Diag {
     pub const fn new() -> Self { Self { slider: None, last_slider: None, prefs_logged: false } }
 
     /// After every link tick, so after inject.rs's volume step (link thread, COM up).
-    pub fn tick(&mut self, artists: &mut crate::artists::Artists) {
+    pub fn tick(&mut self, artists: &mut crate::artists::Artists, is_spotify: bool) {
         if let Some(lowered) = crate::inject::take_volume_event() {
-            log(if lowered { "diag: Spotify lowered; its audio sessions now:" } else { "diag: Spotify's volume put back; its audio sessions now:" });
+            let who = &crate::config::get().process_name;
+            let msg = if lowered {
+                format!("diag: {who} lowered; its audio sessions now:")
+            } else {
+                format!("diag: {who}'s volume put back; its audio sessions now:")
+            };
+            log(&msg);
             for l in unsafe { sessions() } { log(&format!("diag:   {l}")); }
             log(&format!("diag: Windows' call ducking: {}", ducking()));
-            if !self.prefs_logged {
-                self.prefs_logged = true;
-                log(&format!("diag: Spotify's audio settings: {}", audio_prefs()));
+            if is_spotify {
+                if !self.prefs_logged {
+                    self.prefs_logged = true;
+                    log(&format!("diag: Spotify's audio settings: {}", audio_prefs()));
+                }
+                self.read_slider(artists, true);
             }
-            self.read_slider(artists, true);
-        } else if crate::inject::feeding() && self.last_slider.map(|t| t.elapsed() >= SLIDER_EVERY).unwrap_or(true) {
+        } else if is_spotify && crate::inject::feeding() && self.last_slider.map(|t| t.elapsed() >= SLIDER_EVERY).unwrap_or(true) {
             self.read_slider(artists, false);
         }
     }
@@ -113,7 +121,7 @@ unsafe fn sessions() -> Vec<String> {
                     .map(|k| cv.GetChannelVolume(k).map_or("?".into(), |x| format!("{x:.2}")))
                     .collect::<Vec<String>>().join(" ")
             });
-            ours.push(format!("session of Spotify pid {pid}, {}: volume {master}, muted {mute}, channel volumes [{ch}]", state_name(state)));
+            ours.push(format!("session of {} pid {pid}, {}: volume {master}, muted {mute}, channel volumes [{ch}]", crate::config::get().process_name, state_name(state)));
         }
         if ours.is_empty() { continue; }
         let id = id_of(&dev);

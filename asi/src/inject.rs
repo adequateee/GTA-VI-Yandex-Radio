@@ -507,11 +507,12 @@ pub fn stats() -> String {
 
 // ---- Spotify's own output (runs on the link thread; COM initialized there) ----
 
-fn vol_file() -> std::path::PathBuf { crate::our_dir().join("vi_radio_spotify_volume.txt") }
+fn vol_file() -> std::path::PathBuf { crate::our_dir().join("vi_radio_volume.txt") }
 
 pub(crate) fn spotify_pids() -> Vec<u32> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
+    let cfg = crate::config::get();
     let mut out = Vec::new();
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -521,7 +522,7 @@ pub(crate) fn spotify_pids() -> Vec<u32> {
         let mut ok = Process32FirstW(snap, &mut e) != 0;
         while ok {
             let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
-            if String::from_utf16_lossy(&e.szExeFile[..n]).eq_ignore_ascii_case("Spotify.exe") { out.push(e.th32ProcessID); }
+            if cfg.matches_process(&String::from_utf16_lossy(&e.szExeFile[..n])) { out.push(e.th32ProcessID); }
             ok = Process32NextW(snap, &mut e) != 0;
         }
         CloseHandle(snap);
@@ -631,7 +632,7 @@ impl SpotifyVolume {
         if changed {
             let hold = if playing { HOLD } else { HOLD_PAUSED };
             HOLD_UNTIL.store((crate::beat::now_s() + hold.as_secs_f64()).to_bits(), Ordering::SeqCst);
-            log(&format!("inject: Spotify lowered to {V_LOW} (was {:.2}); its audio goes through the game", self.saved.map_or(1.0, |s| s.0)));
+            log(&format!("inject: {} lowered to {V_LOW} (was {:.2}); its audio goes through the game", crate::config::get().process_name, self.saved.map_or(1.0, |s| s.0)));
             VOL_EVENT.store(1, Ordering::Relaxed);
             VOL_GEN.fetch_add(1, Ordering::Relaxed);
         }
@@ -655,7 +656,7 @@ impl SpotifyVolume {
         let _ = std::fs::remove_file(vol_file());
         drop(lock);
         self.restore_due = None;
-        log(&format!("inject: Spotify volume back to {v:.2}{} ({} sessions)", if muted { ", muted" } else { "" }, sess.len()));
+        log(&format!("inject: {} volume back to {v:.2}{} ({} sessions)", crate::config::get().process_name, if muted { ", muted" } else { "" }, sess.len()));
         VOL_EVENT.store(2, Ordering::Relaxed);
         VOL_GEN.fetch_add(1, Ordering::Relaxed);
     }
@@ -879,7 +880,7 @@ pub unsafe extern "system" fn vi_guard(_hwnd: usize, _hinst: usize, cmd: *const 
                     let ok = !sess.is_empty() && put_back(&sess, v, muted);
                     if ok {
                         let _ = std::fs::remove_file(vol_file());
-                        log(&format!("guard: game {pid} exited with Spotify lowered; volume back to {v:.2}"));
+                        log(&format!("guard: game {pid} exited with {} lowered; volume back to {v:.2}", crate::config::get().process_name));
                     }
                     ok
                 }

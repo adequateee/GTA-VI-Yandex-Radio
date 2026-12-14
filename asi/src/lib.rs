@@ -17,6 +17,7 @@ use windows_sys::Win32::System::Threading::{CreateMutexW, CreateThread, GetCurre
 mod game;
 mod hook;
 mod setup;
+pub mod config;
 pub mod probe;
 pub mod icon;
 // research tools (exports for tools/inject.py `call`), built with `--features dev` only
@@ -258,7 +259,9 @@ unsafe extern "system" fn main_thread(_: *mut core::ffi::c_void) -> u32 {
 }
 
 fn start_up() -> u32 { unsafe {
-    log(&format!("vi_radio loaded from {}", our_dir().display()));
+    let cfg = config::get();
+    log(&format!("vi_radio loaded from {} (station=\"{}\" process=\"{}\" aumid=\"{}\" transliterate={})",
+        our_dir().display(), cfg.station_name, cfg.process_name, cfg.aumid, cfg.transliterate));
     // one active copy per game process
     let name: Vec<u16> = format!("Local\\vi_radio_{}", std::process::id()).encode_utf16().chain(Some(0)).collect();
     let h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
@@ -325,7 +328,7 @@ fn start_up() -> u32 { unsafe {
     // the music guard first: self-contained, survives unloads (see silence.rs); covers the old 0x219a62 call-site hook too
     if let Err(e) = silence::install(base, clone) { log(&format!("silence: {e}")); }
     retry("patch_ui", 30, 2, || setup::patch_ui(r));
-    if retry("set_name", 6, 10, || setup::set_name("Spotify")).is_some() { game::set_changed(r); }
+    if retry("set_name", 6, 10, || setup::set_name(&cfg.station_name)).is_some() { game::set_changed(r); }
     // in-car dancing on our station (fake stream for the dance call sites, see dance.rs)
     if let Err(e) = dance::install(base, clone) { log(&format!("dance: {e}")); }
     // item 3: Spotify's audio through the game's wave players (inject.rs; the link lowers Spotify's own output)

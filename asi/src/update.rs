@@ -97,7 +97,8 @@ impl Modes {
             None => default,
             Some(v) => mode_of(&v).unwrap_or_else(|| { bad.push(format!("{key} = {v}")); default }),
         };
-        let stable = get("auto_update", Mode::On);
+        // Disabled by default in this fork so upstream Spotify releases never overwrite the custom build.
+        let stable = get("auto_update", Mode::Off);
         let rc = get("auto_update_rc", Mode::Off).min(stable);
         (Modes { stable, rc }, bad)
     }
@@ -747,18 +748,17 @@ mod tests {
     #[test]
     fn settings() {
         use Mode::*;
-        // the old opt-out keeps working, with comments, spacing and case as before
+        // fork default: auto_update is off so upstream Spotify releases cannot overwrite this fork
+        assert_eq!(modes(""), m(Off, Off));
         assert_eq!(modes("auto_update = false\n"), m(Off, Off));
         assert_eq!(modes("# settings\n  auto_update=false   # no updates\n"), m(Off, Off));
         assert_eq!(modes("AUTO_UPDATE = FALSE"), m(Off, Off));
         assert_eq!(modes("auto_update = true\n"), m(On, Off));
-        assert_eq!(modes("# auto_update = false\n"), m(On, Off));
-        // defaults: stable releases on, release candidates off
-        assert_eq!(modes(""), m(On, Off));
+        assert_eq!(modes("# auto_update = true\n"), m(Off, Off));
         assert_eq!(modes("auto_update = ask"), m(Ask, Off));
         assert_eq!(modes("auto_update = \"ask\""), m(Ask, Off));
         assert_eq!(modes("auto_update = 'off'"), m(Off, Off));
-        assert_eq!(modes("auto_update_rc = on"), m(On, On));
+        assert_eq!(modes("auto_update = on\nauto_update_rc = on"), m(On, On));
         assert_eq!(modes("auto_update_rc = ask\nauto_update = on"), m(On, Ask));
         // an RC goes by the stricter of the two: off turns everything off
         assert_eq!(modes("auto_update = ask\nauto_update_rc = on"), m(Ask, Ask));
@@ -766,10 +766,10 @@ mod tests {
         // the last line wins; a value it does not know keeps the default and is reported
         assert_eq!(modes("auto_update = off\nauto_update = on"), m(On, Off));
         let (got, bad) = Modes::parse("auto_update = maybe\nauto_update_rc = yes");
-        assert_eq!(got, m(On, Off));
+        assert_eq!(got, m(Off, Off));
         assert_eq!(bad, vec!["auto_update = maybe".to_string(), "auto_update_rc = yes".to_string()]);
         // another key that starts the same is another setting
-        assert_eq!(modes("auto_update_rc = on\nauto_updates = off"), m(On, On));
+        assert_eq!(modes("auto_update = on\nauto_update_rc = on\nauto_updates = off"), m(On, On));
     }
 
     fn rel(tag: &str, rc: bool) -> Release {

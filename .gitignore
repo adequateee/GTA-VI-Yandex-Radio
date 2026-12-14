@@ -4,6 +4,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/vi_radio.toml.example
 !/LICENSE
 !/logo.png
 !/assets/

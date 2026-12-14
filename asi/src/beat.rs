@@ -144,13 +144,14 @@ fn run() {
     let mut last_err = String::new();
     let mut announced = 0u32;
     let mut restarts = 0u32;
+    let proc_name = &crate::config::get().process_name;
     while !STOP.load(Ordering::SeqCst) {
         let Some(pid) = spotify_root() else {
-            if announced != 1 { log("beat: Spotify is not running; waiting"); announced = 1; }
+            if announced != 1 { log(&format!("beat: {proc_name} is not running; waiting")); announced = 1; }
             if !nap(2000) { break; }
             continue;
         };
-        if announced != pid { log(&format!("beat: capturing Spotify's audio (process tree of pid {pid})")); announced = pid; }
+        if announced != pid { log(&format!("beat: capturing {proc_name}'s audio (process tree of pid {pid})")); announced = pid; }
         // a panic in here (logged by the hook) drops the capture's COM objects on the way out; the tracker it left
         // half-updated is replaced
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { capture(pid, &mut dsp) })) {
@@ -175,8 +176,9 @@ fn run() {
     unsafe { CoUninitialize(); }
 }
 
-/// The Spotify.exe whose parent is not a Spotify.exe (its tree holds the audio).
+/// The target player process whose parent is not the same exe (its tree holds the audio).
 fn spotify_root() -> Option<u32> {
+    let cfg = crate::config::get();
     let mut procs: Vec<(u32, u32)> = Vec::new();
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -186,7 +188,7 @@ fn spotify_root() -> Option<u32> {
         let mut ok = Process32FirstW(snap, &mut e) != 0;
         while ok {
             let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
-            if String::from_utf16_lossy(&e.szExeFile[..n]).eq_ignore_ascii_case("Spotify.exe") {
+            if cfg.matches_process(&String::from_utf16_lossy(&e.szExeFile[..n])) {
                 procs.push((e.th32ProcessID, e.th32ParentProcessID));
             }
             ok = Process32NextW(snap, &mut e) != 0;

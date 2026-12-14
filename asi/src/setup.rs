@@ -145,7 +145,20 @@ unsafe fn vault_text_obj(obj: usize) -> Option<usize> {
     let sp = usize::from_le_bytes(copy::<8>(obj + 8)?);
     if sp <= 0x10000 { return None; }
     let s = copy::<10>(sp)?;
-    (s == *b"The Vault\0" || s.starts_with(b"Spotify")).then_some(obj)
+    if s == *b"The Vault\0" || s.starts_with(b"Spotify") {
+        return Some(obj);
+    }
+    let want = crate::config::get().station_name.as_bytes();
+    let n = want.len().min(NAME_MAX - 1);
+    if n > 0 {
+        let mut buf = vec![0u8; n + 1];
+        let mut got = 0usize;
+        let ok = ReadProcessMemory(GetCurrentProcess(), sp as *const _, buf.as_mut_ptr() as *mut _, n + 1, &mut got);
+        if ok != 0 && got == n + 1 && &buf[..n] == &want[..n] && buf[n] == 0 {
+            return Some(obj);
+        }
+    }
+    None
 }
 
 /// The Vault's text entry is somewhere in memory (a scan: see find_text_scan). For hosts that do not keep it at

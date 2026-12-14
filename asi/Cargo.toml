@@ -2,9 +2,9 @@
 name = "vi_radio"
 version = "0.3.2"
 edition = "2021"
-description = "A Spotify station on GTA VI's radio wheel (Xbox build 1.0.2.1 under larp), played through the game's own audio"
+description = "Kitsune Radio (Yandex Music Rusted / any Windows SMTC player) on GTA VI's radio wheel, played through the game's own audio"
 license = "MIT"
-repository = "https://github.com/c4k3ss/GTA-VI-Spotify-Radio"
+repository = "https://github.com/adequateee/GTA-VI-Yandex-Radio"
 
 [features]
 # research exports for tools/inject.py `call` (memory dumps, text/native logs, watchpoints, the mixer recorder)

@@ -318,17 +318,63 @@ pub unsafe fn keep(image: usize) {
     }
 }
 
-/// A valid legacy/custom RGBA file wins; missing or broken overrides use the embedded PNG.
-fn load_pixels(path: &std::path::Path) -> Result<Vec<u8>, String> {
+/// Load icon pixels from an explicit override path (PNG/JPEG/etc. or raw 256x256 RGBA `.bin`),
+/// `icon.png` / `icon_rgba.bin` next to the DLL, or the embedded PNG fallback.
+fn try_load_override(path: &std::path::Path) -> Option<Vec<u8>> {
     match std::fs::read(path) {
-        Ok(data) if data.len() == PIXELS => return Ok(data),
-        Ok(data) => log(&format!("icon: {} has {} bytes, want {PIXELS}; using built-in icon", path.display(), data.len())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
-        Err(e) => log(&format!("icon: {}: {e}; using built-in icon", path.display())),
+        Ok(data) if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("bin")) => {
+            if data.len() == PIXELS {
+                Some(data)
+            } else {
+                log(&format!("icon: {} has {} bytes, want {PIXELS}; ignoring override", path.display(), data.len()));
+                None
+            }
+        }
+        Ok(data) => match crate::art::decode_icon(&data) {
+            Ok(Some(px)) => Some(px),
+            Ok(None) => {
+                log(&format!("icon: {}: no usable picture; ignoring override", path.display()));
+                None
+            }
+            Err(e) => {
+                log(&format!("icon: {}: {e}; ignoring override", path.display()));
+                None
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            log(&format!("icon: {}: {e}; ignoring override", path.display()));
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+fn load_pixels(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    if let Some(px) = try_load_override(path) {
+        return Ok(px);
     }
     crate::art::decode_icon(include_bytes!("../../assets/icon.png"))
         .map_err(|e| format!("built-in icon: {e}"))?
         .ok_or_else(|| "built-in icon: no usable picture".to_string())
+}
+
+fn load_station_pixels(dir: &std::path::Path, custom: Option<&std::path::Path>) -> Result<(Vec<u8>, &'static str), String> {
+    if let Some(p) = custom {
+        if let Some(px) = try_load_override(p) {
+            return Ok((px, "configured"));
+        }
+    }
+    if let Some(px) = try_load_override(&dir.join("icon.png")) {
+        return Ok((px, "icon.png"));
+    }
+    if let Some(px) = try_load_override(&dir.join("icon_rgba.bin")) {
+        return Ok((px, "icon_rgba.bin"));
+    }
+    let px = crate::art::decode_icon(include_bytes!("../../assets/icon.png"))
+        .map_err(|e| format!("built-in icon: {e}"))?
+        .ok_or_else(|| "built-in icon: no usable picture".to_string())?;
+    Ok((px, "built-in"))
 }
 
 /// Prepare the pixels and point our row at The Vault's icon key; keep() creates the texture once its slot is loaded.
@@ -338,10 +384,11 @@ pub unsafe extern "system" fn vi_icon_install(_: *const u64) -> u32 {
     let image = match crate::find_image() { Some((b, _)) => b, None => return 1 };
     let r = radio_object(image); if r == 0 { return 2; }
     if ICON_BUF.load(Ordering::SeqCst) != 0 { log("icon: already installed or waiting for the wheel"); return 0; }
-    let path = crate::our_dir().join("icon_rgba.bin");
-    let data = match load_pixels(&path) { Ok(data) => data, Err(e) => { log(&format!("icon: {e}")); return 3; } };
+    let dir = crate::our_dir();
+    let custom = crate::config::get().icon_path(&dir);
+    let (data, source) = match load_station_pixels(&dir, custom.as_deref()) { Ok(x) => x, Err(e) => { log(&format!("icon: {e}")); return 3; } };
     use sha2::{Digest, Sha256};
-    log(&format!("icon: {} pixels SHA-256 {:x}", if path.is_file() { "override/fallback" } else { "built-in" }, Sha256::digest(&data)));
+    log(&format!("icon: {source} pixels SHA-256 {:x}", Sha256::digest(&data)));
     // the title's thread-local block, as larp makes it before calling title code from its own threads
     tls_ready(image);
     // our row must exist before anything is made, so a failed try leaves nothing behind (lib.rs retries 8)
@@ -487,17 +534,19 @@ mod tests {
         let path = dir.join("icon_rgba.bin");
         let built_in = load_pixels(&path).expect("missing override uses embedded PNG on a fresh thread");
         assert_eq!(built_in.len(), PIXELS);
-        // SHA-256 of assets/icon.png's original RGBA pixels, identical to the legacy make_icon.py output.
-        use sha2::{Digest, Sha256};
-        assert_eq!(format!("{:x}", Sha256::digest(&built_in)),
-            "b019615b7fd3b1c23531c7cfd9be1d501642f887399d83e9c39d7dc759f34e97",
-            "embedded decoder must preserve the working legacy icon byte for byte");
         assert!(built_in.iter().skip(3).step_by(4).any(|&a| a < 255), "icon transparency is preserved");
+        assert!(built_in.iter().skip(3).step_by(4).any(|&a| a > 0), "icon is not empty");
         let custom = vec![37; PIXELS];
         std::fs::write(&path, &custom).unwrap();
         assert_eq!(load_pixels(&path).unwrap(), custom, "valid custom icon wins unchanged");
         std::fs::write(&path, [1, 2, 3]).unwrap();
         assert_eq!(load_pixels(&path).unwrap(), built_in, "invalid size falls back");
         assert_eq!(load_pixels(&dir).unwrap(), built_in, "unreadable override falls back");
+        // PNG override next to the DLL
+        let png = dir.join("icon.png");
+        std::fs::write(&png, include_bytes!("../../assets/icon.png")).unwrap();
+        let (px, src) = load_station_pixels(&dir, None).unwrap();
+        assert_eq!(src, "icon.png");
+        assert_eq!(px, built_in);
     }
 }

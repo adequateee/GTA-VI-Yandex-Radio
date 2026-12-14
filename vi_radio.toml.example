@@ -1,0 +1,38 @@
+# Положите этот файл рядом с vi_radio.asi под именем vi_radio.toml.
+# Все параметры необязательны — ниже показаны значения по умолчанию для Yandex Music Rusted.
+
+# Название станции на колесе радио в GTA VI
+station_name = "Kitsune Radio"
+
+# Имя exe-файла плеера (для захвата звука WASAPI Process Loopback и управления громкостью в микшере)
+process_name = "yamusic_rusted.exe"
+
+# Подстрока AppUserModelID в Windows SMTC (без учёта регистра)
+aumid = "YandexMusic.Rusted"
+
+# Показывать обложку текущего трека вместо логотипа станции
+album_art = true
+
+# Своя иконка станции (PNG/JPEG или 256x256 RGBA .bin рядом с vi_radio.asi).
+# Также автоматически подхватывается файл icon.png рядом с vi_radio.asi.
+# icon = "my_station.png"
+
+# Транслитерация кириллицы в латиницу для названий треков и исполнителей
+# (включите true, если шрифт колеса радио в вашей сборке GTA VI не отображает кириллицу)
+transliterate = false
+
+# Живая нормализация громкости треков к уровню станций GTA VI (-14 LUFS)
+normalize = true
+target_lufs = -14.0
+
+# Ставить плеер на паузу при загрузке игрового мира, если музыка уже играла
+pause_on_start = true
+
+# Переключение треков с геймпада (D-pad Left + X/B или Square/Circle)
+controller_skip = true
+
+# Играть станцию и в мировых радиоприёмниках (магазины, чужие машины)
+world_radios = false
+
+# Автообновление отключено по умолчанию в форке (чтобы оригинал не перезаписал сборку)
+auto_update = off

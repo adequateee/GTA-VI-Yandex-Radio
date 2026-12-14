@@ -65,7 +65,8 @@ jobs:
           Copy-Item asi/target/release/vi_radio.dll dist/
           Copy-Item asi/target/release/vi_radio.dll dist/vi_radio.asi
           Copy-Item asi/target/release/vi_radio.pdb dist/
-          Compress-Archive -Path dist/vi_radio.asi -DestinationPath vi_radio.zip
+          Copy-Item vi_radio.toml.example dist/
+          Compress-Archive -Path dist/vi_radio.asi, dist/vi_radio.toml.example -DestinationPath vi_radio.zip
           $lines = foreach ($f in @("vi_radio.zip", "dist/vi_radio.asi", "dist/vi_radio.dll")) {
             "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower())  $(Split-Path $f -Leaf)"
           }
@@ -81,7 +82,7 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          name: GTA VI Spotify Radio ${{ github.ref_name }}
+          name: GTA VI Kitsune Radio ${{ github.ref_name }}
           body_path: ${{ steps.notes.outputs.path }}
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}

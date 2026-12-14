@@ -220,14 +220,14 @@ pub struct Loud {
 }
 
 impl Loud {
-    /// `on`: normalize_local_files; `target`: local_files_lufs.
-    pub fn new(on: bool, target: f64) -> Self {
+    /// `on`: normalize / normalize_local_files; `target`: target_lufs / local_files_lufs.
+    pub fn new(on: bool, target: f64, is_spotify: bool) -> Self {
         let path = crate::our_dir().join("vi_radio_loudness.txt");
         let kept = std::fs::read_to_string(&path).map(|t| parse(&t)).unwrap_or_default();
         let mut on = on;
         if !on {
-            log("loud: normalize_local_files = false: local files play as Spotify gives them");
-        } else {
+            log("loud: normalization disabled in vi_radio.toml: tracks play as the player outputs them");
+        } else if is_spotify {
             let prefs = spotify_prefs().unwrap_or_default();
             if prefs.lines().any(|l| l.trim() == "audio.normalize_v2=false") {
                 on = false;
@@ -237,6 +237,8 @@ impl Loud {
                 log(&format!("loud: local files go to {target:.1} LUFS ({} measured before, {} from their files; Spotify's \
                     volume level setting: {level})", kept.len(), kept.values().filter(|k| k.file).count()));
             }
+        } else {
+            log(&format!("loud: live-normalizing tracks to {target:.1} LUFS ({} cached measurements)", kept.len()));
         }
         { let mut st = state(); st.on = on; st.target = target; }
         Self { kept, path, on, target, cur: String::new(), title: String::new(), known: None }
