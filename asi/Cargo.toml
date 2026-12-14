@@ -1,6 +1,6 @@
 [package]
 name = "vi_radio"
-version = "0.3.2"
+version = "0.4.0"
 edition = "2021"
 description = "Kitsune Radio (Yandex Music Rusted / any Windows SMTC player) on GTA VI's radio wheel, played through the game's own audio"
 license = "MIT"
